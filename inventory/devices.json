@@ -1,0 +1,61 @@
+[
+    {
+        "hostname": "ASW-01",
+        "management_vlan": 99,
+        "ssh": true,
+        "telnet": false
+    },
+    {
+        "hostname": "ASW-02",
+        "management_vlan": 10,
+        "ssh": false,
+        "telnet": true
+    },
+    {
+        "hostname": "ASW-03",
+        "management_vlan": 99,
+        "telnet": false
+    },
+    {
+        "hostname": "ASW-04",
+        "management_vlan": "99",
+        "ssh": true,
+        "telnet": false
+    },
+    {
+        "hostname": "ASW-05",
+        "management_vlan": 5000,
+        "ssh": true,
+        "telnet": true
+    },
+    {
+        "hostname": "ASW-06",
+        "management_vlan": 99,
+        "ssh": "false",
+        "telnet": false
+    },
+    {
+        "hostname": "ASW-07",
+        "management_vlan": 99,
+        "ssh": true,
+        "telnet": false
+    },
+    {
+        "hostname": "ASW-08",
+        "management_vlan": null,
+        "ssh": true,
+        "telnet": false
+    },
+    {
+        "hostname": "ASW-09",
+        "management_vlan": 1,
+        "ssh": true,
+        "telnet": false
+    },
+    {
+        "hostname": "ASW-10",
+        "management_vlan": 99,
+        "ssh": true,
+        "telnet": "false"
+    }
+]
