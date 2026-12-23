@@ -5,17 +5,6 @@ from pathlib import Path
 
 import yaml
 
-file_handler = logging.FileHandler("inventory.log", mode="a")
-file_handler.setLevel(logging.DEBUG)
-
-console_handler = logging.StreamHandler()
-console_handler.setLevel(logging.WARNING)
-
-logging.basicConfig(
-    level=logging.DEBUG,
-    format="%(asctime)s | %(levelname)s | %(message)s",
-    handlers=[file_handler, console_handler]
-)
 
 
 def check_compliance(device):
@@ -70,49 +59,64 @@ def load_inventory(filename):
 
     raise ValueError(f"Unsupported file extension: {extension}")
 
+def main():
+    file_handler = logging.FileHandler("inventory.log", mode="a")
+    file_handler.setLevel(logging.DEBUG)
+    console_handler = logging.StreamHandler()
+    console_handler.setLevel(logging.WARNING)
 
-if len(sys.argv) != 2:
-    print(f"Usage: {Path(sys.argv[0]).name} <inventory-file>")
-    sys.exit(1)
-inventory_file = sys.argv[1]
-try:
-    logging.debug(f"Attempting to load inventory from {inventory_file}")
-    devices = load_inventory(inventory_file)
-    logging.info(f"Loaded {len(devices)} devices from {inventory_file}")
-except FileNotFoundError as e:
-    logging.critical(f"Inventory file not found: {e}")
-    sys.exit(1)
-except json.JSONDecodeError as e:
-    logging.critical(f"Invalid JSON in {inventory_file}: {e}")
-    sys.exit(1)
-except yaml.YAMLError as e:
-    logging.critical(f"Invalid YAML in {inventory_file}: {e}")
-    sys.exit(1)
-except ValueError as e:
-    logging.error(f"Error: {e}")
-    sys.exit(1)
+    logging.basicConfig(
+        level=logging.DEBUG,
+        format="%(asctime)s | %(levelname)s | %(message)s",
+        handlers=[file_handler, console_handler]
+    )
 
-passed = 0
-failed = 0
-errors = 0
-total = 0
+    if len(sys.argv) != 2:
+        print(f"Usage: {Path(sys.argv[0]).name} <inventory-file>")
+        sys.exit(1)
 
-for device in devices:
-    total += 1
-    invalid_fields = validate_device(device)
+    inventory_file = sys.argv[1]
+    try:
+        logging.debug(f"Attempting to load inventory from {inventory_file}")
+        devices = load_inventory(inventory_file)
+        logging.info(f"Loaded {len(devices)} devices from {inventory_file}")
+    except FileNotFoundError as e:
+        logging.critical(f"Inventory file not found: {e}")
+        sys.exit(1)
+    except json.JSONDecodeError as e:
+        logging.critical(f"Invalid JSON in {inventory_file}: {e}")
+        sys.exit(1)
+    except yaml.YAMLError as e:
+        logging.critical(f"Invalid YAML in {inventory_file}: {e}")
+        sys.exit(1)
+    except ValueError as e:
+        logging.error(f"Error: {e}")
+        sys.exit(1)
 
-    if invalid_fields:
-        logging.error(f"Device {device.get('hostname', 'Unknown')} has invalid fields: {invalid_fields}")
-        errors += 1
-        continue
+    passed = 0
+    failed = 0
+    errors = 0
+    total = 0
 
-    violations = check_compliance(device)
+    for device in devices:
+        total += 1
+        invalid_fields = validate_device(device)
 
-    if violations:
-        logging.warning(f"Device {device['hostname']} is non-compliant: {violations}")
-        failed += 1
-    else:
-        logging.info(f"Device {device['hostname']} is compliant")
-        passed += 1
+        if invalid_fields:
+            logging.error(f"Device {device.get('hostname', 'Unknown')} has invalid fields: {invalid_fields}")
+            errors += 1
+            continue
 
-logging.info(f"Summary: Total devices: {total}, Passed: {passed}, Failed: {failed}, Errors: {errors}")
+        violations = check_compliance(device)
+
+        if violations:
+            logging.warning(f"Device {device['hostname']} is non-compliant: {violations}")
+            failed += 1
+        else:
+            logging.info(f"Device {device['hostname']} is compliant")
+            passed += 1
+
+    logging.info(f"Summary: Total devices: {total}, Passed: {passed}, Failed: {failed}, Errors: {errors}")
+
+if __name__ == "__main__":
+    main()
