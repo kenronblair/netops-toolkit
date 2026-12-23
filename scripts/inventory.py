@@ -1,5 +1,7 @@
 import json
 import sys
+import yaml
+from pathlib import Path
 
 
 passed = 0
@@ -7,15 +9,6 @@ failed = 0
 errors = 0
 total = 0
 
-try:
-    with open("inventory/devices.json", "r") as f:
-        devices = json.load(f)
-except FileNotFoundError:
-    print("Error: devices.json file not found")
-    sys.exit(1)
-except json.JSONDecodeError:
-    print("Error: Invalid JSON in devices.json")
-    sys.exit(1)
 
 def check_compliance(device):
     violations = []
@@ -56,6 +49,41 @@ def validate_device(device):
     
     return invalid_fields
 
+def load_inventory(filename):
+    extension = Path(filename).suffix.lower()
+
+    if extension == ".json":
+        with open(filename, "r") as f:
+            return json.load(f)
+
+    if extension in (".yaml", ".yml"):
+        with open(filename, "r") as f:
+            return yaml.safe_load(f)
+
+    raise ValueError(f"Unsupported file extension: {extension}")
+
+
+if len(sys.argv) != 2:
+    print(f"Usage: {Path(sys.argv[0]).name} <inventory-file>")
+    sys.exit(1)
+inventory_file = sys.argv[1]
+try:
+    devices = load_inventory(inventory_file)
+except FileNotFoundError as e:
+    print(f"Error: {e}")
+    sys.exit(1)
+except json.JSONDecodeError:
+    print(f"Error: Invalid JSON in {inventory_file}")
+    sys.exit(1)
+except yaml.YAMLError:
+    print(f"Error: Invalid YAML in {inventory_file}")
+    sys.exit(1)
+except ValueError as e:
+    print(f"Error: {e}")
+    sys.exit(1)
+
+    
+    
 for device in devices:
     total += 1
     invalid_fields = validate_device(device)
