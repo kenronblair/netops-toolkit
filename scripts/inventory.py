@@ -1,44 +1,25 @@
-import argparse
-import csv
 import json
 import logging
-from datetime import datetime, timezone
+import sys
 from pathlib import Path
 
 import yaml
 
 
-DEFAULT_POLICY = Path(__file__).resolve().parents[1] / "policy.yaml"
 
-
-def load_policy(path):
-    with open(path, encoding="utf-8") as stream:
-        policy = yaml.safe_load(stream)
-    if not isinstance(policy, dict) or set(policy) != {"management_vlan", "ssh", "telnet"}:
-        raise ValueError("Policy requires exactly management_vlan, ssh and telnet")
-    errors = validate_device(dict(policy, hostname="policy"))
-    if errors:
-        raise ValueError("Invalid policy: " + ", ".join(errors))
-    return policy
-
-
-def check_compliance(device, policy=None):
-    if policy is None:
-        policy = load_policy(DEFAULT_POLICY)
-
+def check_compliance(device):
     violations = []
 
-    if device["management_vlan"] != policy["management_vlan"]:
+    if device["management_vlan"] != 99:
         violations.append("Incorrect VLAN")
 
-    if device["ssh"] != policy["ssh"]:
-        violations.append("SSH disabled" if not device["ssh"] else "SSH enabled")
+    if not device["ssh"]:
+        violations.append("SSH disabled")
 
-    if device["telnet"] != policy["telnet"]:
-        violations.append("Telnet enabled" if device["telnet"] else "Telnet disabled")
+    if device["telnet"]:
+        violations.append("Telnet enabled")
 
     return violations
-
 
 def validate_device(device):
     if not isinstance(device, dict):
@@ -71,15 +52,14 @@ def validate_device(device):
 
     return invalid_fields
 
-
 def load_inventory(filename):
     extension = Path(filename).suffix.lower()
 
     if extension == ".json":
-        with open(filename, encoding="utf-8") as f:
+        with open(filename, "r") as f:
             devices = json.load(f)
     elif extension in (".yaml", ".yml"):
-        with open(filename, encoding="utf-8") as f:
+        with open(filename, "r") as f:
             devices = yaml.safe_load(f)
     else:
         raise ValueError(f"Unsupported file extension: {extension}")
@@ -88,106 +68,69 @@ def load_inventory(filename):
         raise ValueError("Inventory must be a list")
     return devices
 
-
-def evaluate(devices, policy):
-    rows = []
-    counts = dict(total=len(devices), passed=0, failed=0, errors=0)
-    for index, device in enumerate(devices, start=1):
-        errors = validate_device(device)
-        name = device.get("hostname") if isinstance(device, dict) else None
-        hostname = name if isinstance(name, str) and name.strip() else "Unknown"
-        label = hostname.replace("\n", "\\n").replace("\r", "\\r")
-        if errors:
-            status, findings = "errors", errors
-            logging.error("Device %s has invalid fields: %s (record %d)", label, errors, index)
-        else:
-            findings = check_compliance(device, policy)
-            if findings:
-                status = "failed"
-                logging.warning("Device %s is non-compliant: %s", label, findings)
-            else:
-                status = "passed"
-                logging.info("Device %s is compliant", label)
-        counts[status] += 1
-        row = dict(record=index, hostname=hostname, status=status, findings=findings)
-        for field in policy:
-            row[field] = device.get(field) if isinstance(device, dict) else None
-        rows.append(row)
-    return counts, rows
-
-
-def csv_value(value):
-    if isinstance(value, str) and value.lstrip().startswith(("=", "+", "-", "@")):
-        return "'" + value
-    return value
-
-
-def write_reports(counts, rows, policy):
-    folder = Path("reports")
-    folder.mkdir(exist_ok=True)
-    now = datetime.now(timezone.utc)
-    base = folder / now.strftime("inventory-%Y%m%dT%H%M%S-%fZ")
-    report = dict(timestamp=now.isoformat(), policy=policy, summary=counts, devices=rows)
-    with base.with_suffix(".json").open("x", encoding="utf-8") as stream:
-        json.dump(report, stream, indent=2)
-        stream.write("\n")
-    fields = ["record", "hostname", "status", "findings", *policy]
-    with base.with_suffix(".csv").open("x", encoding="utf-8", newline="") as stream:
-        writer = csv.DictWriter(stream, fieldnames=fields)
-        writer.writeheader()
-        for row in rows:
-            values = dict(row, findings=" | ".join(row["findings"]))
-            writer.writerow({key: csv_value(value) for key, value in values.items()})
-    print(f"Reports written to {base}.json and {base}.csv")
-
-
-class InventoryParser(argparse.ArgumentParser):
-    def error(self, message):
-        self.print_usage()
-        self.exit(1, f"Error: {message}\n")
-
-
 def main():
-    parser = InventoryParser(description="Check a local switch inventory against a policy.")
-    parser.add_argument("inventory", metavar="inventory-file")
-    parser.add_argument("--policy", type=Path, default=DEFAULT_POLICY, help="YAML policy file")
-    parser.add_argument("--reports", action="store_true", help="Write JSON and CSV reports")
-    parser.add_argument("--strict", action="store_true", help="Exit 2 on violations or bad records")
-    args = parser.parse_args()
-    source = args.policy
-    try:
-        console = logging.StreamHandler()
-        console.setLevel(logging.WARNING)
-        logging.basicConfig(
-            level=logging.DEBUG,
-            format="%(asctime)s | %(levelname)s | %(message)s",
-            handlers=[logging.FileHandler("inventory.log", encoding="utf-8"), console]
-        )
-        policy = load_policy(source)
-        source = args.inventory
-        logging.debug("Attempting to load inventory from %s", source)
-        devices = load_inventory(source)
-        logging.info("Loaded %s devices from %s", len(devices), source)
-        counts, rows = evaluate(devices, policy)
-        summary = ("Summary: Total devices: {total}, Passed: {passed}, "
-                   "Failed: {failed}, Errors: {errors}").format(**counts)
-        logging.info(summary)
-        print(summary)
-        if args.reports:
-            write_reports(counts, rows, policy)
-    except json.JSONDecodeError as error:
-        logging.critical("Invalid JSON in %s: %s", source, error)
-        return 1
-    except yaml.YAMLError as error:
-        logging.critical("Invalid YAML in %s: %s", source, error)
-        return 1
-    except (OSError, ValueError) as error:
-        logging.error("%s: %s", source, error)
-        return 1
-    if args.strict and (counts["failed"] or counts["errors"]):
-        return 2
-    return 0
+    file_handler = logging.FileHandler("inventory.log", mode="a")
+    file_handler.setLevel(logging.DEBUG)
+    console_handler = logging.StreamHandler()
+    console_handler.setLevel(logging.WARNING)
 
+    logging.basicConfig(
+        level=logging.DEBUG,
+        format="%(asctime)s | %(levelname)s | %(message)s",
+        handlers=[file_handler, console_handler]
+    )
+
+    if len(sys.argv) != 2:
+        print(f"Usage: {Path(sys.argv[0]).name} <inventory-file>")
+        sys.exit(1)
+
+    inventory_file = sys.argv[1]
+    try:
+        logging.debug(f"Attempting to load inventory from {inventory_file}")
+        devices = load_inventory(inventory_file)
+        logging.info(f"Loaded {len(devices)} devices from {inventory_file}")
+    except FileNotFoundError as e:
+        logging.critical(f"Inventory file not found: {e}")
+        sys.exit(1)
+    except json.JSONDecodeError as e:
+        logging.critical(f"Invalid JSON in {inventory_file}: {e}")
+        sys.exit(1)
+    except yaml.YAMLError as e:
+        logging.critical(f"Invalid YAML in {inventory_file}: {e}")
+        sys.exit(1)
+    except ValueError as e:
+        logging.error(f"Error: {e}")
+        sys.exit(1)
+
+    passed = 0
+    failed = 0
+    errors = 0
+    total = 0
+
+    for device in devices:
+        total += 1
+        invalid_fields = validate_device(device)
+
+        if invalid_fields:
+            if isinstance(device, dict):
+                hostname = device.get("hostname", "Unknown")
+            else:
+                hostname = "Unknown"
+            logging.error(f"Device {hostname} has invalid fields: {invalid_fields}")
+            errors += 1
+            continue
+
+        hostname = device["hostname"]
+        violations = check_compliance(device)
+
+        if violations:
+            logging.warning(f"Device {hostname} is non-compliant: {violations}")
+            failed += 1
+        else:
+            logging.info(f"Device {hostname} is compliant")
+            passed += 1
+
+    logging.info(f"Summary: Total devices: {total}, Passed: {passed}, Failed: {failed}, Errors: {errors}")
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    main()
