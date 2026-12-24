@@ -1,0 +1,26 @@
+[
+    {
+        "hostname": "ASW-01",
+        "management_vlan": 99,
+        "ssh": true,
+        "telnet": false
+    },
+    null,
+    "ASW-02",
+    42,
+    [],
+    false,
+    {},
+    {
+        "hostname": "ASW-03",
+        "management_vlan": 10,
+        "ssh": false,
+        "telnet": true
+    },
+    {
+        "hostname": "ASW-04",
+        "management_vlan": 99,
+        "ssh": true,
+        "telnet": false
+    }
+]

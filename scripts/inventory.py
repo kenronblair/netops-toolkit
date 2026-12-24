@@ -22,17 +22,23 @@ def check_compliance(device):
     return violations
 
 def validate_device(device):
+    if not isinstance(device, dict):
+        return ["Device must be a dictionary"]
+
     invalid_fields = []
+
     required_fields = ["hostname", "management_vlan", "ssh", "telnet"]
 
     for field in required_fields:
         if field not in device:
             invalid_fields.append(field)
 
-    if "hostname" in device and not isinstance(device["hostname"], str):
-        invalid_fields.append("hostname must be a string")
-    elif "hostname" in device and not device["hostname"]:
-        invalid_fields.append("hostname cannot be empty")
+    if "hostname" in device:
+        hostname = device["hostname"]
+        if not isinstance(hostname, str):
+            invalid_fields.append("hostname must be a string")
+        elif not hostname.strip():
+            invalid_fields.append("hostname cannot be empty")
 
     if "management_vlan" in device and type(device["management_vlan"]) is not int:
         invalid_fields.append("management_vlan must be an integer")
@@ -51,13 +57,16 @@ def load_inventory(filename):
 
     if extension == ".json":
         with open(filename, "r") as f:
-            return json.load(f)
-
-    if extension in (".yaml", ".yml"):
+            devices = json.load(f)
+    elif extension in (".yaml", ".yml"):
         with open(filename, "r") as f:
-            return yaml.safe_load(f)
+            devices = yaml.safe_load(f)
+    else:
+        raise ValueError(f"Unsupported file extension: {extension}")
 
-    raise ValueError(f"Unsupported file extension: {extension}")
+    if not isinstance(devices, list):
+        raise ValueError("Inventory must be a list")
+    return devices
 
 def main():
     file_handler = logging.FileHandler("inventory.log", mode="a")
@@ -103,17 +112,22 @@ def main():
         invalid_fields = validate_device(device)
 
         if invalid_fields:
-            logging.error(f"Device {device.get('hostname', 'Unknown')} has invalid fields: {invalid_fields}")
+            if isinstance(device, dict):
+                hostname = device.get("hostname", "Unknown")
+            else:
+                hostname = "Unknown"
+            logging.error(f"Device {hostname} has invalid fields: {invalid_fields}")
             errors += 1
             continue
 
+        hostname = device["hostname"]
         violations = check_compliance(device)
 
         if violations:
-            logging.warning(f"Device {device['hostname']} is non-compliant: {violations}")
+            logging.warning(f"Device {hostname} is non-compliant: {violations}")
             failed += 1
         else:
-            logging.info(f"Device {device['hostname']} is compliant")
+            logging.info(f"Device {hostname} is compliant")
             passed += 1
 
     logging.info(f"Summary: Total devices: {total}, Passed: {passed}, Failed: {failed}, Errors: {errors}")
